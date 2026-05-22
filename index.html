@@ -1,0 +1,665 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Block Match Master</title>
+    
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        }
+
+        body {
+            background: #e8f5e9;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 20px 10px;
+            overflow-x: hidden;
+        }
+
+        .game-header {
+            width: 100%;
+            max-width: 450px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+            padding: 10px;
+            background: #ffffff;
+            border-radius: 12px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+        }
+
+        .level-badge {
+            background: #42a5f5;
+            color: white;
+            padding: 8px 24px;
+            border-radius: 20px;
+            font-weight: bold;
+            font-size: 1.2rem;
+            box-shadow: 0 2px 5px rgba(66, 165, 245, 0.4);
+        }
+
+        .diamonds {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 1.2rem;
+            font-weight: bold;
+            color: #1976d2;
+        }
+
+        .diamond-icon {
+            width: 24px;
+            height: 24px;
+            background: #42a5f5;
+            clip-path: polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%);
+        }
+
+        .game-board {
+            position: relative;
+            width: 100%;
+            max-width: 450px;
+            height: 500px;
+            margin-bottom: 30px;
+        }
+
+        .block {
+            position: absolute;
+            width: 70px;
+            height: 70px;
+            background: #ffffff;
+            border-radius: 8px;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 2.5rem;
+            cursor: pointer;
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+            border: 3px solid #e0e0e0;
+            user-select: none;
+        }
+
+        .block:hover:not(.blocked) {
+            transform: translateY(-3px);
+            box-shadow: 0 6px 12px rgba(0, 0, 0, 0.25);
+        }
+
+        .block.selected {
+            transform: scale(1.1);
+            box-shadow: 0 0 15px rgba(66, 165, 245, 0.6);
+            border-color: #42a5f5;
+        }
+
+        .block.blocked {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .slot-container {
+            width: 100%;
+            max-width: 450px;
+            height: 70px;
+            background: #ffffff;
+            border: 4px solid #81c784;
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            padding: 0 10px;
+            margin-bottom: 20px;
+            gap: 8px;
+        }
+
+        .slot {
+            width: 55px;
+            height: 55px;
+            background: #f5f5f5;
+            border-radius: 6px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 2rem;
+        }
+
+        .slot.matching {
+            animation: matchPulse 0.5s ease;
+        }
+
+        @keyframes matchPulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.2); }
+        }
+
+        .controls {
+            display: flex;
+            gap: 20px;
+        }
+
+        .control-btn {
+            width: 70px;
+            height: 70px;
+            border-radius: 50%;
+            background: #42a5f5;
+            color: white;
+            border: none;
+            font-size: 1.8rem;
+            cursor: pointer;
+            box-shadow: 0 4px 10px rgba(66, 165, 245, 0.4);
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+            position: relative;
+        }
+
+        .control-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 15px rgba(66, 165, 245, 0.5);
+        }
+
+        .control-btn:active {
+            transform: translateY(0);
+        }
+
+        .badge {
+            position: absolute;
+            top: -5px;
+            right: -5px;
+            background: #f44336;
+            color: white;
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.9rem;
+            font-weight: bold;
+        }
+
+        .game-over, .level-complete {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.7);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            z-index: 100;
+        }
+
+        .modal {
+            background: white;
+            padding: 40px;
+            border-radius: 20px;
+            text-align: center;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+        }
+
+        .modal h2 {
+            font-size: 2rem;
+            margin-bottom: 20px;
+            color: #2e7d32;
+        }
+
+        .modal p {
+            color: #333;
+            margin-bottom: 20px;
+        }
+
+        .modal button {
+            padding: 12px 30px;
+            font-size: 1.1rem;
+            background: #4caf50;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            margin: 0 10px;
+            transition: background 0.2s ease;
+        }
+
+        .modal button:hover {
+            background: #388e3c;
+        }
+
+        .modal button.secondary {
+            background: #9e9e9e;
+        }
+
+        .modal button.secondary:hover {
+            background: #757575;
+        }
+    </style>
+</head>
+<body>
+    <div class="game-header">
+        <div class="level-badge">Level <span id="level">1</span></div>
+        <div class="diamonds">
+            <div class="diamond-icon"></div>
+            <span id="diamonds">0</span>
+        </div>
+    </div>
+
+    <div class="game-board" id="gameBoard"></div>
+
+    <div class="slot-container" id="slotContainer">
+        <div class="slot"></div>
+        <div class="slot"></div>
+        <div class="slot"></div>
+        <div class="slot"></div>
+        <div class="slot"></div>
+        <div class="slot"></div>
+        <div class="slot"></div>
+    </div>
+
+    <div class="controls">
+        <button class="control-btn" id="undoBtn">
+            ↩️
+            <span class="badge" id="undoBadge">1</span>
+        </button>
+        <button class="control-btn" id="shuffleBtn">
+            🔄
+            <span class="badge" id="shuffleBadge">1</span>
+        </button>
+        <button class="control-btn" id="addSlotBtn">
+            ➕
+            <span class="badge" id="addSlotBadge">1</span>
+        </button>
+    </div>
+
+    <div class="game-over" id="gameOver">
+        <div class="modal">
+            <h2>游戏结束!</h2>
+            <p>槽位已满，没有更多空间了</p>
+            <button onclick="restartGame()">重新开始</button>
+        </div>
+    </div>
+
+    <div class="level-complete" id="levelComplete">
+        <div class="modal">
+            <h2>恭喜过关!</h2>
+            <p>你成功消除了所有方块</p>
+            <button class="secondary" onclick="restartGame()">重玩本关</button>
+            <button onclick="nextLevel()">下一关</button>
+        </div>
+    </div>
+
+    <script>
+        // 延迟初始化Telegram SDK，避免WebView崩溃
+        let tg;
+        setTimeout(() => {
+            try {
+                tg = window.Telegram.WebApp;
+                tg.ready();
+                tg.expand();
+                tg.setHeaderColor('#ffffff');
+            } catch (e) {
+                console.log('Telegram SDK not available, running in browser mode');
+            }
+        }, 100);
+
+        // 震动反馈函数
+        function vibrate() {
+            try {
+                if (tg && tg.isVersionAtLeast('6.1')) {
+                    tg.HapticFeedback.impactOccurred('light');
+                }
+            } catch (e) {}
+        }
+
+        // 游戏配置 - 换成你截图里的图标
+        const config = {
+            blockSize: 70,
+            maxSlots: 7,
+            icons: ['🪻', '💧', '🌺', '🫖', '🌻', '🫐', '🍇', '🍓', '🍊', '🍋']
+        };
+
+        // 游戏状态
+        let gameState = {
+            level: 1,
+            diamonds: 0,
+            blocks: [],
+            slots: [],
+            undoCount: 1,
+            shuffleCount: 1,
+            addSlotCount: 1,
+            lastMove: null
+        };
+
+        // 关卡数据
+        const levels = [
+            // 第1关 - 简单入门
+            [
+                { layer: 0, x: 100, y: 100, icon: 0 },
+                { layer: 0, x: 180, y: 100, icon: 1 },
+                { layer: 0, x: 260, y: 100, icon: 0 },
+                { layer: 0, x: 100, y: 180, icon: 1 },
+                { layer: 0, x: 180, y: 180, icon: 2 },
+                { layer: 0, x: 260, y: 180, icon: 2 },
+                { layer: 1, x: 140, y: 140, icon: 3 },
+                { layer: 1, x: 220, y: 140, icon: 3 }
+            ],
+            // 第2关 - 增加层数
+            [
+                { layer: 0, x: 60, y: 80, icon: 0 },
+                { layer: 0, x: 140, y: 80, icon: 1 },
+                { layer: 0, x: 220, y: 80, icon: 2 },
+                { layer: 0, x: 300, y: 80, icon: 0 },
+                { layer: 0, x: 60, y: 160, icon: 3 },
+                { layer: 0, x: 140, y: 160, icon: 1 },
+                { layer: 0, x: 220, y: 160, icon: 4 },
+                { layer: 0, x: 300, y: 160, icon: 3 },
+                { layer: 1, x: 100, y: 120, icon: 2 },
+                { layer: 1, x: 180, y: 120, icon: 4 },
+                { layer: 1, x: 260, y: 120, icon: 5 },
+                { layer: 1, x: 100, y: 200, icon: 5 },
+                { layer: 2, x: 140, y: 160, icon: 6 },
+                { layer: 2, x: 220, y: 160, icon: 6 }
+            ],
+            // 第3关 - 更复杂的叠层
+            [
+                { layer: 0, x: 40, y: 60, icon: 0 },
+                { layer: 0, x: 120, y: 60, icon: 1 },
+                { layer: 0, x: 200, y: 60, icon: 2 },
+                { layer: 0, x: 280, y: 60, icon: 3 },
+                { layer: 0, x: 40, y: 140, icon: 4 },
+                { layer: 0, x: 120, y: 140, icon: 5 },
+                { layer: 0, x: 200, y: 140, icon: 6 },
+                { layer: 0, x: 280, y: 140, icon: 7 },
+                { layer: 0, x: 40, y: 220, icon: 0 },
+                { layer: 0, x: 120, y: 220, icon: 1 },
+                { layer: 0, x: 200, y: 220, icon: 2 },
+                { layer: 0, x: 280, y: 220, icon: 3 },
+                { layer: 1, x: 80, y: 100, icon: 4 },
+                { layer: 1, x: 160, y: 100, icon: 5 },
+                { layer: 1, x: 240, y: 100, icon: 6 },
+                { layer: 1, x: 80, y: 180, icon: 7 },
+                { layer: 1, x: 160, y: 180, icon: 8 },
+                { layer: 1, x: 240, y: 180, icon: 8 },
+                { layer: 2, x: 120, y: 140, icon: 9 },
+                { layer: 2, x: 200, y: 140, icon: 9 }
+            ]
+        ];
+
+        // DOM元素
+        const gameBoard = document.getElementById('gameBoard');
+        const slotContainer = document.getElementById('slotContainer');
+        let slots = document.querySelectorAll('.slot');
+        const levelElement = document.getElementById('level');
+        const diamondsElement = document.getElementById('diamonds');
+        const undoBadge = document.getElementById('undoBadge');
+        const shuffleBadge = document.getElementById('shuffleBadge');
+        const addSlotBadge = document.getElementById('addSlotBadge');
+        const gameOverModal = document.getElementById('gameOver');
+        const levelCompleteModal = document.getElementById('levelComplete');
+
+        // 初始化游戏
+        function initGame() {
+            gameBoard.innerHTML = '';
+            gameState.blocks = [];
+            gameState.slots = [];
+            gameState.lastMove = null;
+
+            const levelData = levels[Math.min(gameState.level - 1, levels.length - 1)];
+            
+            levelData.forEach((blockData, index) => {
+                const block = createBlock(blockData, index);
+                gameState.blocks.push(block);
+                gameBoard.appendChild(block.element);
+            });
+
+            updateBlockedState();
+            updateUI();
+        }
+
+        // 创建方块
+        function createBlock(data, id) {
+            const element = document.createElement('div');
+            element.className = 'block';
+            element.style.left = `${data.x}px`;
+            element.style.top = `${data.y}px`;
+            element.style.zIndex = data.layer * 10;
+            element.textContent = config.icons[data.icon];
+
+            const block = {
+                id,
+                element,
+                layer: data.layer,
+                x: data.x,
+                y: data.y,
+                icon: data.icon,
+                isBlocked: false,
+                isRemoved: false
+            };
+
+            element.addEventListener('click', () => onBlockClick(block));
+
+            return block;
+        }
+
+        // 方块点击事件
+        function onBlockClick(block) {
+            if (block.isBlocked || block.isRemoved || gameState.slots.length >= config.maxSlots) {
+                return;
+            }
+
+            vibrate();
+
+            gameState.lastMove = {
+                block: block,
+                slots: [...gameState.slots]
+            };
+
+            gameState.slots.push(block.icon);
+            block.isRemoved = true;
+            block.element.style.display = 'none';
+
+            updateBlockedState();
+            checkAndMatch();
+            updateUI();
+            checkGameState();
+        }
+
+        // 更新遮挡状态
+        function updateBlockedState() {
+            gameState.blocks.forEach(block => {
+                if (block.isRemoved) {
+                    block.isBlocked = true;
+                    return;
+                }
+
+                const isBlocked = gameState.blocks.some(other => {
+                    if (other.isRemoved || other.layer <= block.layer) return false;
+                    
+                    const overlapX = Math.abs(other.x - block.x) < config.blockSize;
+                    const overlapY = Math.abs(other.y - block.y) < config.blockSize;
+                    
+                    return overlapX && overlapY;
+                });
+
+                block.isBlocked = isBlocked;
+                block.element.classList.toggle('blocked', isBlocked);
+            });
+        }
+
+        // 检查并消除匹配
+        function checkAndMatch() {
+            const count = {};
+            gameState.slots.forEach(icon => {
+                count[icon] = (count[icon] || 0) + 1;
+            });
+
+            for (const icon in count) {
+                if (count[icon] >= 3) {
+                    gameState.slots = gameState.slots.filter(i => i !== parseInt(icon));
+                    gameState.diamonds += 10;
+                    vibrate();
+                    
+                    slots.forEach(slot => {
+                        if (slot.textContent === config.icons[icon]) {
+                            slot.classList.add('matching');
+                            setTimeout(() => slot.classList.remove('matching'), 500);
+                        }
+                    });
+                    
+                    break;
+                }
+            }
+        }
+
+        // 更新UI
+        function updateUI() {
+            slots.forEach((slot, index) => {
+                if (index < gameState.slots.length) {
+                    slot.textContent = config.icons[gameState.slots[index]];
+                } else {
+                    slot.textContent = '';
+                }
+            });
+
+            levelElement.textContent = gameState.level;
+            diamondsElement.textContent = gameState.diamonds;
+            undoBadge.textContent = gameState.undoCount;
+            shuffleBadge.textContent = gameState.shuffleCount;
+            addSlotBadge.textContent = gameState.addSlotCount;
+        }
+
+        // 检查游戏状态
+        function checkGameState() {
+            const remainingBlocks = gameState.blocks.filter(b => !b.isRemoved).length;
+            if (remainingBlocks === 0) {
+                setTimeout(() => {
+                    levelCompleteModal.style.display = 'flex';
+                }, 500);
+                return;
+            }
+
+            if (gameState.slots.length >= config.maxSlots) {
+                setTimeout(() => {
+                    gameOverModal.style.display = 'flex';
+                }, 500);
+            }
+        }
+
+        // 撤销功能
+        document.getElementById('undoBtn').addEventListener('click', () => {
+            if (gameState.undoCount <= 0 || !gameState.lastMove) return;
+
+            vibrate();
+            gameState.undoCount--;
+            
+            const block = gameState.lastMove.block;
+            block.isRemoved = false;
+            block.element.style.display = 'flex';
+
+            gameState.slots = gameState.lastMove.slots;
+
+            updateBlockedState();
+            updateUI();
+
+            gameState.lastMove = null;
+        });
+
+        // 重排功能
+        document.getElementById('shuffleBtn').addEventListener('click', () => {
+            if (gameState.shuffleCount <= 0) return;
+
+            vibrate();
+            gameState.shuffleCount--;
+
+            const icons = gameState.blocks
+                .filter(b => !b.isRemoved)
+                .map(b => b.icon);
+
+            for (let i = icons.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [icons[i], icons[j]] = [icons[j], icons[i]];
+            }
+
+            let index = 0;
+            gameState.blocks.forEach(block => {
+                if (!block.isRemoved) {
+                    block.icon = icons[index++];
+                    block.element.textContent = config.icons[block.icon];
+                }
+            });
+
+            updateUI();
+        });
+
+        // 增加槽位功能
+        document.getElementById('addSlotBtn').addEventListener('click', () => {
+            if (gameState.addSlotCount <= 0) return;
+
+            vibrate();
+            gameState.addSlotCount--;
+            config.maxSlots++;
+
+            const newSlot = document.createElement('div');
+            newSlot.className = 'slot';
+            slotContainer.appendChild(newSlot);
+
+            slots = document.querySelectorAll('.slot');
+            
+            updateUI();
+        });
+
+        // 重新开始游戏
+        function restartGame() {
+            vibrate();
+            gameOverModal.style.display = 'none';
+            levelCompleteModal.style.display = 'none';
+            config.maxSlots = 7;
+            
+            slotContainer.innerHTML = '';
+            for (let i = 0; i < 7; i++) {
+                const slot = document.createElement('div');
+                slot.className = 'slot';
+                slotContainer.appendChild(slot);
+            }
+            
+            slots = document.querySelectorAll('.slot');
+            
+            initGame();
+        }
+
+        // 下一关
+        function nextLevel() {
+            vibrate();
+            gameState.level++;
+            levelCompleteModal.style.display = 'none';
+            config.maxSlots = 7;
+            
+            slotContainer.innerHTML = '';
+            for (let i = 0; i < 7; i++) {
+                const slot = document.createElement('div');
+                slot.className = 'slot';
+                slotContainer.appendChild(slot);
+            }
+            
+            slots = document.querySelectorAll('.slot');
+            
+            gameState.undoCount = 1;
+            gameState.shuffleCount = 1;
+            gameState.addSlotCount = 1;
+            
+            initGame();
+        }
+
+        // 启动游戏
+        window.onload = function() {
+            initGame();
+        };
+    </script>
+</body>
+</html>
